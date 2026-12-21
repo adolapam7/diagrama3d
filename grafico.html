@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="X-UA-Compatible" content="IE=Edge">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Diagrama 3D P–Mx–My · gráfico</title>
+  <link rel="stylesheet" href="taskpane.css">
+  <style>
+    html, body { height: 100%; overflow: hidden; background: #fff; }
+    .g-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px 4px; border-bottom: 1px solid var(--line); }
+    .g-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: 1; }
+    .g-title h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+    .g-title .dcv { font-weight: 700; font-size: 13px; color: var(--ink2); white-space: nowrap; }
+    .g-title .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+    .status { font-size: 11px; padding: 2px 8px; }
+    .g-bar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; }
+    .g-bar .tabs { padding: 0; background: none; gap: 2px; }
+    .g-bar .tab { padding: 3px 8px; border-radius: 7px; font-size: 12px; }
+    .g-bar .tab.active { background: var(--accent-soft); box-shadow: none; }
+    .g-bar .spacer { flex: 1; }
+    .g-bar .seg button { padding: 3px 7px; font-size: 11px; }
+    .ghost.sm { padding: 3px 8px; font-size: 12px; border-radius: 7px; }
+    .g-main { position: relative; height: calc(100% - 76px); }
+    .g-main .pane { border: 0; border-radius: 0; padding: 0; height: 100%; }
+    .g-main .plot { height: 100%; min-height: 0; }
+    .opts { position: absolute; right: 8px; top: 4px; z-index: 10; width: 250px; background: #fff; border: 1px solid var(--line);
+            border-radius: 10px; box-shadow: 0 8px 24px rgba(15,23,42,.15); padding: 8px 10px; display: none; }
+    .opts.open { display: block; }
+    .opts .row { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; }
+    .opts label { font-size: 12px; color: var(--ink2); }
+    .opts .pcut { border: 0; padding: 0; margin: 6px 0; }
+    .opts select { width: 100%; }
+    .hidden-stuff { display: none; }
+    .msg { position: absolute; left: 8px; bottom: 4px; margin: 0; font-size: 11px; background: rgba(255,255,255,.85); padding: 1px 4px; border-radius: 4px; }
+    .demo-bar { margin: 0 8px; }
+  </style>
+  <script>window.D3D_MODE = "content";</script>
+  <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+</head>
+<body>
+  <div class="g-head">
+    <div class="g-title">
+      <h1 id="colName">—</h1>
+      <span class="dcv">D/C <b id="kDc">—</b></span>
+      <span class="sub" id="colSub"></span>
+    </div>
+    <div class="status" id="statusChip">—</div>
+  </div>
+
+  <div class="demo-bar" id="demoBar" hidden>
+    <div class="demo-txt"><b>Vista previa</b><span id="demoTxt"></span></div>
+    <label class="filebtn">Abrir Excel…<input type="file" id="fileIn" accept=".xlsx,.xlsm,.xlsb" hidden></label>
+    <select id="demoSel" aria-label="Columna"></select>
+  </div>
+
+  <div class="g-bar">
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-tab="t3d" role="tab">3D</button>
+      <button class="tab" data-tab="tpm" role="tab">P–M</button>
+      <button class="tab" data-tab="tmm" role="tab">Mx–My</button>
+    </nav>
+    <div class="seg" id="viewSeg">
+      <button data-view="iso" class="on">Iso</button>
+      <button data-view="px">P–Mx</button>
+      <button data-view="py">P–My</button>
+      <button data-view="top">Planta</button>
+    </div>
+    <span class="spacer"></span>
+    <button class="ghost sm" id="spinBtn" title="Girar 360°">⟳</button>
+    <button class="ghost sm" id="optBtn" title="Opciones">⚙</button>
+  </div>
+
+  <div class="g-main">
+    <section id="t3d" class="pane active"><div id="plot3d" class="plot"></div></section>
+    <section id="tpm" class="pane"><div id="plotpm" class="plot"></div></section>
+    <section id="tmm" class="pane"><div id="plotmm" class="plot"></div></section>
+
+    <div class="opts" id="opts">
+      <div class="row"><label>Columna vinculada</label><select id="linkSel" aria-label="Columna vinculada"></select></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="optMesh" checked> Malla</label>
+        <label class="chk"><input type="checkbox" id="optRings" checked> Anillos P</label>
+        <label class="chk"><input type="checkbox" id="optLabels" checked> Etiquetas</label>
+        <label class="chk"><input type="checkbox" id="optRays"> Rayos</label>
+        <label class="chk"><input type="checkbox" id="optCut" checked> Corte en P</label>
+      </div>
+      <div class="row">
+        <label class="rng">Color
+          <select id="optColor"><option value="p">Por P</option><option value="mono">Sólido</option><option value="m">Por momento</option></select>
+        </label>
+        <label class="rng">Opacidad <input type="range" id="optOpacity" min="0.15" max="1" step="0.05" value="0.55"></label>
+      </div>
+      <div class="pcut">
+        <label for="pSlider">P de corte <b id="pVal">—</b></label>
+        <input type="range" id="pSlider" min="0" max="1" step="0.001" value="0.5">
+      </div>
+      <button id="refreshBtn" class="ghost sm">↻ Actualizar</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="hidden-stuff" aria-hidden="true">
+    <span id="sheetInfo"></span><span id="kCrit"></span><span id="kPmax"></span><span id="kPmin"></span>
+    <svg id="croquis"></svg><span id="pmHint"></span>
+    <table id="combTable"><tbody></tbody></table>
+    <button id="insertBtn"></button><button id="pngBtn"></button>
+  </div>
+
+  <script src="demo-data.js" charset="utf-8"></script>
+  <script src="taskpane.js" charset="utf-8"></script>
+  <script>
+    document.getElementById("optBtn").addEventListener("click", function () { document.getElementById("opts").classList.toggle("open"); });
+  </script>
+</body>
+</html>

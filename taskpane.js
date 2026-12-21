@@ -374,9 +374,13 @@
   }
 
   // ------------------------------------------------------------------ Excel
+  function sheetOf(ctx) {
+    return state.sheetName ? ctx.workbook.worksheets.getItem(state.sheetName) : ctx.workbook.worksheets.getActiveWorksheet();
+  }
+
   function readBlock(k) {
     return Excel.run(function (ctx) {
-      var ws = ctx.workbook.worksheets.getActiveWorksheet();
+      var ws = sheetOf(ctx);
       var rs = {};
       Object.keys(A).forEach(function (key) { rs[key] = ws.getRange(shift(A[key], k)); rs[key].load("values"); });
       return ctx.sync().then(function () {
@@ -445,7 +449,7 @@
 
   function registerSheetEvents() {
     return Excel.run(function (ctx) {
-      var ws = ctx.workbook.worksheets.getActiveWorksheet();
+      var ws = sheetOf(ctx);
       if (ws.onCalculated) ws.onCalculated.add(function () { onCalculated(); return Promise.resolve(); });
       return ctx.sync();
     }).catch(function () { });
@@ -586,7 +590,7 @@
   // (en cualquier PC que tenga el complemento instalado). Se guarda al guardar el libro.
   var autoTagged = false;
   function tagAutoOpen() {
-    if (autoTagged || !state.inExcel) return;
+    if (autoTagged || !state.inExcel || state.content) return;
     autoTagged = true;
     try {
       var s = Office.context.document.settings;
@@ -595,6 +599,120 @@
         s.saveAsync(function () { });
       }
     } catch (e) { /* sin permisos: ignorar */ }
+  }
+
+  // ------------------------------------------------------------------ gráfico dentro de la hoja (complemento de contenido)
+  // Cada gráfico insertado guarda en su propia configuración la hoja y el bloque que dibuja.
+  // Al copiarlo, Excel copia también esa configuración; la copia lo detecta (el original
+  // sigue "latiendo" en localStorage con otro token) y se vuelve a vincular sola al bloque
+  // donde se pegó (la selección tras pegar) o, si no se puede saber, al primer bloque libre.
+  var HB_MS = 1500, HB_LIVE = 4500;
+  var token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+
+  function docKey() { try { return Office.context.document.url || "libro"; } catch (e) { return "libro"; } }
+  function claimKey(sheet, k) { return "d3d|" + docKey() + "|" + sheet + "|" + k; }
+  function readClaim(sheet, k) { try { return JSON.parse(localStorage.getItem(claimKey(sheet, k)) || "null"); } catch (e) { return null; } }
+  function liveOther(sheet, k) { var c = readClaim(sheet, k); return !!(c && c.token !== token && Date.now() - c.t < HB_LIVE); }
+  function heartbeat() {
+    if (state.block < 0 || !state.sheetName) return;
+    try { localStorage.setItem(claimKey(state.sheetName, state.block), JSON.stringify({ token: token, t: Date.now() })); } catch (e) { }
+  }
+
+  function saveLink() {
+    var s = Office.context.document.settings;
+    s.set("d3dSheet", state.sheetName); s.set("d3dBlock", state.block);
+    s.saveAsync(function () { });
+  }
+
+  // Lista de bloques con motor 3D de la hoja: [{block, label}]
+  function listBlocks() {
+    return Excel.run(function (ctx) {
+      var ws = sheetOf(ctx), used = ws.getUsedRange(true);
+      used.load("rowCount,rowIndex");
+      return ctx.sync().then(function () {
+        var last = used.rowIndex + used.rowCount;
+        var nb = Math.max(1, Math.ceil(last / BLOCK));
+        var tags = [], nums = [];
+        for (var k = 0; k < nb; k++) {
+          var t = ws.getRange(shift(A.tag, k)); t.load("values"); tags.push(t);
+          var u = ws.getRange(shift(A.num, k)); u.load("values"); nums.push(u);
+        }
+        return ctx.sync().then(function () {
+          var out = [];
+          tags.forEach(function (t, k) {
+            var v = String(t.values[0][0] || "");
+            if (v.indexOf("MOTOR 3D") === 0) {
+              var n = nums[k].values[0][0];
+              out.push({ block: k, label: (typeof n === "number") ? ("C-" + n) : (String(n || "").trim() || ("Bloque " + (k + 1))) });
+            }
+          });
+          return out;
+        });
+      });
+    });
+  }
+
+  function selectionTarget() {
+    return Excel.run(function (ctx) {
+      var r = ctx.workbook.getSelectedRange(), ws = ctx.workbook.worksheets.getActiveWorksheet();
+      r.load("rowIndex"); ws.load("name");
+      return ctx.sync().then(function () { return { sheet: ws.name, block: Math.floor(r.rowIndex / BLOCK) }; });
+    });
+  }
+
+  function fillLinkSelect(blocks) {
+    var sel = $("linkSel");
+    if (!sel) return;
+    sel.innerHTML = "";
+    blocks.forEach(function (b) {
+      var o = document.createElement("option"); o.value = b.block; o.textContent = b.label;
+      if (b.block === state.block) o.selected = true;
+      sel.appendChild(o);
+    });
+  }
+
+  function linkTo(sheet, k, persist) {
+    state.sheetName = sheet; state.block = -1;
+    return loadBlock(k).then(function () {
+      state.block = k;
+      if (persist) saveLink();
+      heartbeat();
+      if (!registered[sheet]) { registered[sheet] = true; registerSheetEvents(); }
+      return listBlocks().then(fillLinkSelect).catch(function () { });
+    });
+  }
+
+  var registered = {};
+
+  function initContent() {
+    state.inExcel = true; state.content = true;
+    document.body.classList.add("content-mode");
+    var s = Office.context.document.settings;
+    var sh = s.get("d3dSheet"), blk = s.get("d3dBlock");
+    var decide;
+    if (sh == null || blk == null) {
+      // recién insertado: toma el bloque donde está la selección
+      decide = selectionTarget().then(function (t) { return { sheet: t.sheet, block: t.block, persist: true }; });
+    } else if (liveOther(sh, blk)) {
+      // es una copia de un gráfico que sigue abierto: buscar su nuevo bloque
+      state.sheetName = sh;
+      decide = selectionTarget().then(function (t) {
+        if (t.block !== blk) return { sheet: t.sheet, block: t.block, persist: true };
+        throw new Error("misma");
+      }).catch(function () {
+        return listBlocks().then(function (bl) {
+          var free = bl.filter(function (b) { return b.block !== blk && !liveOther(sh, b.block); })[0];
+          return { sheet: sh, block: free ? free.block : blk, persist: true };
+        });
+      });
+    } else {
+      decide = Promise.resolve({ sheet: sh, block: blk, persist: false });
+    }
+    decide.then(function (d) { return linkTo(d.sheet, d.block, d.persist); })
+      .catch(function (e) { clearView("No se pudo vincular el gráfico: " + (e && e.message ? e.message : e)); });
+    setInterval(heartbeat, HB_MS);
+    var sel = $("linkSel");
+    if (sel) sel.addEventListener("change", function () { linkTo(state.sheetName, parseInt(sel.value, 10), true); });
   }
 
   // ------------------------------------------------------------------ UI
@@ -642,7 +760,7 @@
       pcutRender();
     });
     $("spinBtn").addEventListener("click", spin);
-    $("refreshBtn").addEventListener("click", function () { if (state.inExcel) refresh(true); else renderAll(); });
+    $("refreshBtn").addEventListener("click", function () { if (state.content) loadBlock(state.block); else if (state.inExcel) refresh(true); else renderAll(); });
     $("insertBtn").addEventListener("click", insertImage);
     $("pngBtn").addEventListener("click", function () {
       var gd = currentPlot(); if (!gd || !gd.data) return;
@@ -656,7 +774,7 @@
     if (typeof Plotly === "undefined") { msg("No se pudo cargar la librería de gráficos (Plotly). Revisa tu conexión a internet.", true); return; }
     if (window.Office && Office.onReady) {
       Office.onReady(function (info) {
-        if (info && info.host === Office.HostType.Excel) initExcel(); else initWeb();
+        if (info && info.host === Office.HostType.Excel) { if (window.D3D_MODE === "content") initContent(); else initExcel(); } else initWeb();
       });
     } else {
       initWeb();
