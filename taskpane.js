@@ -203,7 +203,7 @@
         line: { color: isSel ? C.ink : "rgba(15,23,42,0.35)", width: isSel ? 4 : 2, dash: "dash" } });
       traces.push({ type: "scatter3d", mode: "markers", showlegend: false,
         x: [c.Mx * k], y: [c.My * k], z: [c.P * k],
-        marker: { symbol: "diamond", size: isSel ? 6 : 4, color: C.amber, line: { color: C.ink, width: 1 } },
+        marker: { symbol: "circle-open", size: isSel ? 5 : 3, color: "#334155", line: { color: "#334155", width: 2 } },
         hovertemplate: "Capacidad en la dirección de " + c.name + "<br>P %{z:.1f} tf · Mx %{x:.2f} · My %{y:.2f}<extra></extra>" });
     });
     var groups = [["ok", "Cumple", C.ok], ["bad", "No cumple", C.bad], ["na", "Sin D/C", C.gray]];
@@ -225,19 +225,53 @@
       textposition: ["top center", "bottom center"], textfont: { size: 10, color: C.ink2 },
       marker: { size: 3, color: C.ink } });
     var axis = function (title, rng) {
-      return { title: { text: title, font: { size: 11, color: C.ink2 } }, range: rng, gridcolor: C.line, zerolinecolor: "#94a3b8",
-        showbackground: true, backgroundcolor: "#f8fafc", tickfont: { size: 9, color: C.ink3 }, showspikes: false };
+      return { title: { text: title, font: { size: state.content ? 12 : 11, color: state.content ? C.ink : C.ink2 } }, range: rng, gridcolor: C.line, zerolinecolor: "#94a3b8",
+        showbackground: true, backgroundcolor: "#f8fafc", tickfont: { size: state.content ? 10 : 9, color: state.content ? C.ink2 : C.ink3 }, showspikes: false };
     };
     var layout = {
       margin: { l: 0, r: 0, t: 0, b: 0 }, paper_bgcolor: "#ffffff", font: FONT, modebar: { orientation: "v", bgcolor: "rgba(255,255,255,0.6)" },
-      showlegend: true, legend: { orientation: "h", x: 0, y: 1, font: { size: 10 }, bgcolor: "rgba(255,255,255,0.7)" },
+      showlegend: true,
+      legend: state.content
+        ? { orientation: "h", x: 1, xanchor: "right", y: 1, font: { size: 10 }, bgcolor: "rgba(255,255,255,0.7)" }
+        : { orientation: "h", x: 0, y: 1, font: { size: 10 }, bgcolor: "rgba(255,255,255,0.7)" },
+      annotations: state.content ? [cornerNote("<b>" + m.name + "</b>  ·  D/C " + fmt(m.dcMax, 2) + (m.crit ? "  ·  manda " + m.crit.name : ""))] : [],
       uirevision: "b" + m.block,
       scene: {
         xaxis: axis("Mx (tf·m)", [-ar.r, ar.r]), yaxis: axis("My (tf·m)", [-ar.r, ar.r]), zaxis: axis("P (tf)", ar.z),
-        aspectmode: "manual", aspectratio: { x: 1, y: 1, z: 1.25 }, camera: CAMS[state.view || "iso"], dragmode: "orbit"
+        aspectmode: "manual", aspectratio: { x: 1, y: 1, z: 1.25 }, camera: state.cam || CAMS[state.view || "iso"], dragmode: "orbit"
       }
     };
-    Plotly.react(gd, traces, layout, { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["toImage", "resetCameraLastSave3d"] });
+    Plotly.react(gd, traces, layout, { displaylogo: false, responsive: true, modeBarButtonsToRemove: ["toImage", "resetCameraLastSave3d"] }).then(function () {
+      if (gd._d3dHooked || !gd.on) return;
+      gd._d3dHooked = true;
+      gd.on("plotly_relayout", function (ev) {
+        if (!Object.keys(ev || {}).some(function (k) { return k.indexOf("scene.camera") === 0; })) return;
+        var cam = gd.layout && gd.layout.scene && gd.layout.scene.camera;
+        if (cam) { state.cam = JSON.parse(JSON.stringify(cam)); if (!state.spinning) persistUi(); }
+      });
+    });
+  }
+
+  function cornerNote(html) {
+    return { xref: "paper", yref: "paper", x: 0, y: 1, xanchor: "left", yanchor: "top", xshift: 6, yshift: -4, align: "left",
+      showarrow: false, text: html, font: { size: 11, color: C.ink }, bgcolor: "rgba(255,255,255,0.75)" };
+  }
+
+  // Brújula pequeña (esquina superior derecha) que marca la dirección θ del corte en el plano Mx–My
+  function compass(phi) {
+    var R = 20, cx = -R - 10, cy = -R - 8, s = [], a = [];
+    var base = { xref: "paper", yref: "paper", xsizemode: "pixel", ysizemode: "pixel", xanchor: 1, yanchor: 1 };
+    function sh(o) { var r = {}; Object.keys(base).forEach(function (k) { r[k] = base[k]; }); Object.keys(o).forEach(function (k) { r[k] = o[k]; }); return r; }
+    s.push(sh({ type: "circle", x0: cx - R, x1: cx + R, y0: cy - R, y1: cy + R, line: { color: "#cbd5e1", width: 1 }, fillcolor: "rgba(255,255,255,0.85)" }));
+    s.push(sh({ type: "line", x0: cx - R, x1: cx + R, y0: cy, y1: cy, line: { color: "#cbd5e1", width: 1 } }));
+    s.push(sh({ type: "line", x0: cx, x1: cx, y0: cy - R, y1: cy + R, line: { color: "#cbd5e1", width: 1 } }));
+    s.push(sh({ type: "line", x0: cx, y0: cy, x1: cx + R * Math.cos(phi), y1: cy + R * Math.sin(phi), line: { color: C.blue, width: 2.5 } }));
+    var an = { xref: "paper", yref: "paper", x: 1, y: 1, showarrow: false, font: { size: 9, color: C.ink3 } };
+    function at(o) { var r = {}; Object.keys(an).forEach(function (k) { r[k] = an[k]; }); Object.keys(o).forEach(function (k) { r[k] = o[k]; }); return r; }
+    a.push(at({ text: "Mx", xshift: cx + R + 9, yshift: cy }));
+    a.push(at({ text: "My", xshift: cx, yshift: cy + R + 7 }));
+    a.push(at({ text: "θ " + fmt(phi * 180 / Math.PI, 1) + "°", xshift: cx, yshift: cy - R - 8, font: { size: 10, color: C.blue } }));
+    return { shapes: s, annotations: a };
   }
 
   // ------------------------------------------------------------------ P–M
@@ -258,18 +292,25 @@
     });
     if (isFinite(c.dc) && c.dc > 0) {
       traces.push({ x: [0, Mr / c.dc, Mr], y: [0, c.P / c.dc, c.P], mode: "lines", name: "Rayo D/C", line: { color: C.ink, dash: "dash", width: 1.5 }, hoverinfo: "skip" });
-      traces.push({ x: [Mr / c.dc], y: [c.P / c.dc], mode: "markers", name: "Capacidad", marker: { symbol: "diamond", size: 11, color: C.amber, line: { color: C.ink, width: 1 } },
+      traces.push({ x: [Mr / c.dc], y: [c.P / c.dc], mode: "markers", name: "Capacidad", marker: { symbol: "circle-open", size: 11, color: "#334155", line: { color: "#334155", width: 2 } },
         hovertemplate: "Capacidad<br>M %{x:.2f} · P %{y:.2f}<extra></extra>" });
     }
     traces.push({ x: [Mr], y: [c.P], mode: "markers+text", name: c.name, text: [c.name + "  D/C " + fmt(c.dc, 2)], textposition: "top left",
+      textfont: { size: state.content ? 12 : 11, color: C.ink },
       marker: { size: 12, color: colorOf(c), line: { color: c.crit ? C.amber : "#fff", width: c.crit ? 3 : 1.5 } },
       hovertemplate: "<b>" + c.name + "</b><br>M %{x:.2f} tf·m<br>P %{y:.2f} tf<extra></extra>" });
-    $("pmHint").textContent = c.name + " · dirección del momento " + fmt(phi * 180 / Math.PI, 1) + "° desde Mx · M = √(Mx² + My²)";
+    var deg = phi * 180 / Math.PI;
+    $("pmHint").textContent = c.name + " · dirección del momento " + fmt(deg, 1) + "° desde Mx · M = √(Mx² + My²)";
+    var cp = compass(phi);
+    var note = cornerNote((state.content ? "<b>" + m.name + "</b>  ·  " : "") + "<b>" + c.name + "</b>" + (c.crit ? " (manda)" : "") +
+      "  ·  D/C " + fmt(c.dc, 2) + "<br>Corte a θ = " + fmt(deg, 1) + "° desde Mx  ·  M = √(Mx² + My²)");
     Plotly.react(gd, traces, {
-      margin: { l: 52, r: 14, t: 10, b: 42 }, font: FONT, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
-      showlegend: true, legend: { orientation: "h", y: -0.18, font: { size: 10 } },
-      xaxis: { title: { text: "M en la dirección de " + c.name + " (tf·m)" }, zeroline: true, zerolinecolor: "#94a3b8", gridcolor: C.line },
-      yaxis: { title: { text: "P (tf)" }, zeroline: true, zerolinecolor: "#94a3b8", gridcolor: C.line },
+      margin: state.content ? { l: 54, r: 14, t: 46, b: 40 } : { l: 52, r: 14, t: 46, b: 70 },
+      font: state.content ? { family: FONT.family, size: 12, color: C.ink } : FONT, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+      showlegend: !state.content, legend: { orientation: "h", y: -0.26, font: { size: 10 } },
+      annotations: [note].concat(cp.annotations), shapes: cp.shapes,
+      xaxis: { title: { text: "M resultante a θ = " + fmt(deg, 1) + "° (tf·m)" }, zeroline: true, zerolinecolor: "#64748b", gridcolor: C.line, linecolor: "#94a3b8" },
+      yaxis: { title: { text: "P (tf)" }, zeroline: true, zerolinecolor: "#64748b", gridcolor: C.line, linecolor: "#94a3b8" },
       uirevision: "pm" + m.block + "_" + c.i
     }, { displaylogo: false, responsive: true });
   }
@@ -290,8 +331,10 @@
         hovertemplate: "<b>" + c.name + "</b><br>Pu " + fmt(c.P, 2) + " tf<br>Mx %{x:.2f} · My %{y:.2f}<br>D/C " + fmt(c.dc, 3) + "<extra></extra>" });
     });
     Plotly.react(gd, traces, {
-      margin: { l: 48, r: 14, t: 10, b: 42 }, font: FONT, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
-      showlegend: true, legend: { orientation: "h", y: -0.18, font: { size: 10 } },
+      margin: { l: 48, r: 14, t: state.content ? 30 : 10, b: 42 },
+      font: state.content ? { family: FONT.family, size: 12, color: C.ink } : FONT, paper_bgcolor: "#fff", plot_bgcolor: "#fff",
+      showlegend: !state.content, legend: { orientation: "h", y: -0.18, font: { size: 10 } },
+      annotations: state.content ? [cornerNote("<b>" + m.name + "</b>  ·  corte Mx–My a P = " + fmt(state.pcut, 1) + " tf")] : [],
       xaxis: { title: { text: "Mx (tf·m)" }, zerolinecolor: "#94a3b8", gridcolor: C.line },
       yaxis: { title: { text: "My (tf·m)" }, zerolinecolor: "#94a3b8", gridcolor: C.line, scaleanchor: "x", scaleratio: 1 },
       uirevision: "mm" + m.block
@@ -602,26 +645,69 @@
   }
 
   // ------------------------------------------------------------------ gráfico dentro de la hoja (complemento de contenido)
-  // Cada gráfico insertado guarda en su propia configuración la hoja y el bloque que dibuja.
-  // Al copiarlo, Excel copia también esa configuración; la copia lo detecta (el original
-  // sigue "latiendo" en localStorage con otro token) y se vuelve a vincular sola al bloque
-  // donde se pegó (la selección tras pegar) o, si no se puede saber, al primer bloque libre.
-  var HB_MS = 1500, HB_LIVE = 4500;
+  // Cada gráfico guarda en su propia configuración: hoja, bloque, un id y su vista (pestaña,
+  // cámara, opciones). Al copiarlo, Excel copia esa configuración. La copia se reconoce porque
+  // el original (mismo id) sigue "latiendo" en localStorage al mismo tiempo que ella; entonces
+  // toma un id nuevo y se vincula al bloque donde se pegó (la selección) o al siguiente bloque
+  // que no tenga un gráfico del mismo tipo.
+  var HB_MS = 1200, HB_LIVE = 4000, CHECK_MS = 3000;
   var token = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  var hbOn = false, registered = {};
 
+  function newId() { return "g" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
   function docKey() { try { return Office.context.document.url || "libro"; } catch (e) { return "libro"; } }
-  function claimKey(sheet, k) { return "d3d|" + docKey() + "|" + sheet + "|" + k; }
-  function readClaim(sheet, k) { try { return JSON.parse(localStorage.getItem(claimKey(sheet, k)) || "null"); } catch (e) { return null; } }
-  function liveOther(sheet, k) { var c = readClaim(sheet, k); return !!(c && c.token !== token && Date.now() - c.t < HB_LIVE); }
+  function hbPrefix() { return "d3d|" + docKey() + "|"; }
+  function claimsAll() {
+    var out = [], old = [], pre = hbPrefix(), now = Date.now();
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.indexOf(pre) === 0) {
+          try { var c = JSON.parse(localStorage.getItem(k)); if (now - c.t > 60000) old.push(k); else out.push(c); } catch (e) { old.push(k); }
+        }
+      }
+      old.forEach(function (k) { localStorage.removeItem(k); });
+    } catch (e) { }
+    return out;
+  }
+  function liveClaims(filter) {
+    var now = Date.now();
+    return claimsAll().filter(function (c) { return c.token !== token && now - c.t < HB_LIVE && filter(c); });
+  }
   function heartbeat() {
-    if (state.block < 0 || !state.sheetName) return;
-    try { localStorage.setItem(claimKey(state.sheetName, state.block), JSON.stringify({ token: token, t: Date.now() })); } catch (e) { }
+    if (!hbOn || state.block < 0 || !state.sheetName) return;
+    try {
+      localStorage.setItem(hbPrefix() + token, JSON.stringify({ token: token, id: state.gid, sheet: state.sheetName, block: state.block, tab: state.tab, t: Date.now() }));
+    } catch (e) { }
   }
 
+  function settingsSave() { try { Office.context.document.settings.saveAsync(function () { }); } catch (e) { } }
   function saveLink() {
     var s = Office.context.document.settings;
-    s.set("d3dSheet", state.sheetName); s.set("d3dBlock", state.block);
-    s.saveAsync(function () { });
+    s.set("d3dSheet", state.sheetName); s.set("d3dBlock", state.block); s.set("d3dId", state.gid);
+    settingsSave();
+  }
+
+  // Vista de cada gráfico (se guarda con el gráfico y viaja con sus copias)
+  function uiState() {
+    return { tab: state.tab, view: state.view || "iso", cam: state.cam || null,
+      mesh: $("optMesh").checked, rings: $("optRings").checked, labels: $("optLabels").checked,
+      rays: $("optRays").checked, cut: $("optCut").checked, color: $("optColor").value, op: $("optOpacity").value };
+  }
+  var persistUi = debounce(function () {
+    if (!state.content) return;
+    try { Office.context.document.settings.set("d3dUi", uiState()); settingsSave(); } catch (e) { }
+  }, 700);
+  function applyUi(v) {
+    if (!v) return;
+    [["optMesh", "mesh"], ["optRings", "rings"], ["optLabels", "labels"], ["optRays", "rays"], ["optCut", "cut"]].forEach(function (p) {
+      if (typeof v[p[1]] === "boolean") $(p[0]).checked = v[p[1]];
+    });
+    if (v.color) $("optColor").value = v.color;
+    if (v.op) $("optOpacity").value = v.op;
+    if (v.view) setView(v.view, true);
+    state.cam = v.cam || null;
+    if (v.tab) setTab(v.tab, true);
   }
 
   // Lista de bloques con motor 3D de la hoja: [{block, label}]
@@ -682,37 +768,50 @@
     });
   }
 
-  var registered = {};
+  function freeBlock(sheet, exclude) {
+    return listBlocks().then(function (bl) {
+      var busy = liveClaims(function (c) { return c.sheet === sheet && c.tab === state.tab; }).map(function (c) { return c.block; });
+      var f = bl.filter(function (b) { return b.block !== exclude && busy.indexOf(b.block) < 0; })[0];
+      return f ? f.block : exclude;
+    });
+  }
+
+  function becomeCopy(sh, blk) {
+    state.gid = newId();
+    return selectionTarget().catch(function () { return null; }).then(function (t) {
+      if (t && t.sheet === sh) return t.block;
+      return freeBlock(sh, blk);
+    }).then(function (k) { hbOn = true; return linkTo(sh, k, true); });
+  }
 
   function initContent() {
     state.inExcel = true; state.content = true;
     document.body.classList.add("content-mode");
     var s = Office.context.document.settings;
-    var sh = s.get("d3dSheet"), blk = s.get("d3dBlock");
-    var decide;
-    if (sh == null || blk == null) {
-      // recién insertado: toma el bloque donde está la selección
-      decide = selectionTarget().then(function (t) { return { sheet: t.sheet, block: t.block, persist: true }; });
-    } else if (liveOther(sh, blk)) {
-      // es una copia de un gráfico que sigue abierto: buscar su nuevo bloque
-      state.sheetName = sh;
-      decide = selectionTarget().then(function (t) {
-        if (t.block !== blk) return { sheet: t.sheet, block: t.block, persist: true };
-        throw new Error("misma");
-      }).catch(function () {
-        return listBlocks().then(function (bl) {
-          var free = bl.filter(function (b) { return b.block !== blk && !liveOther(sh, b.block); })[0];
-          return { sheet: sh, block: free ? free.block : blk, persist: true };
-        });
-      });
-    } else {
-      decide = Promise.resolve({ sheet: sh, block: blk, persist: false });
-    }
-    decide.then(function (d) { return linkTo(d.sheet, d.block, d.persist); })
-      .catch(function (e) { clearView("No se pudo vincular el gráfico: " + (e && e.message ? e.message : e)); });
+    var sh = s.get("d3dSheet"), blk = s.get("d3dBlock"), gid = s.get("d3dId");
+    applyUi(s.get("d3dUi"));
     setInterval(heartbeat, HB_MS);
     var sel = $("linkSel");
     if (sel) sel.addEventListener("change", function () { linkTo(state.sheetName, parseInt(sel.value, 10), true); });
+    var fail = function (e) { clearView("No se pudo vincular el gráfico: " + (e && e.message ? e.message : e)); };
+
+    if (sh == null || blk == null) {
+      // recién insertado: toma el bloque donde está la selección
+      state.gid = newId(); hbOn = true;
+      selectionTarget().then(function (t) { return linkTo(t.sheet, t.block, true); }).then(persistUi).catch(fail);
+      return;
+    }
+    state.gid = gid || newId();
+    var t0 = Date.now();
+    var maybeCopy = liveClaims(function (c) { return c.id === state.gid; }).length > 0;
+    linkTo(sh, blk, !gid).then(function () {
+      if (!maybeCopy) { hbOn = true; heartbeat(); return; }
+      // ¿el otro sigue vivo después de que arrancamos? entonces somos una copia
+      setTimeout(function () {
+        var alive = liveClaims(function (c) { return c.id === state.gid && c.t > t0 + 50; }).length > 0;
+        if (alive) becomeCopy(sh, blk).catch(fail); else { hbOn = true; heartbeat(); }
+      }, CHECK_MS);
+    }).catch(fail);
   }
 
   // ------------------------------------------------------------------ UI
@@ -735,25 +834,31 @@
     requestAnimationFrame(step);
   }
 
-  function wireUi() {
-    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
-      b.addEventListener("click", function () {
-        state.tab = b.getAttribute("data-tab");
-        Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (x) { x.classList.toggle("active", x === b); });
-        Array.prototype.forEach.call(document.querySelectorAll(".pane"), function (p) { p.classList.toggle("active", p.id === state.tab); });
-        renderTab();
-        setTimeout(function () { var gd = currentPlot(); if (gd && gd.data) Plotly.Plots.resize(gd); }, 30);
-      });
+  function setTab(name, silent) {
+    if (!$(name)) return;
+    state.tab = name;
+    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (x) { x.classList.toggle("active", x.getAttribute("data-tab") === name); });
+    Array.prototype.forEach.call(document.querySelectorAll(".pane"), function (p) { p.classList.toggle("active", p.id === name); });
+    renderTab();
+    setTimeout(function () { var gd = currentPlot(); if (gd && gd.data) Plotly.Plots.resize(gd); }, 30);
+    if (!silent) { persistUi(); heartbeat(); }
+  }
+  function setView(name, silent) {
+    if (!CAMS[name]) return;
+    state.view = name; state.spinning = false; state.cam = null;
+    Array.prototype.forEach.call(document.querySelectorAll("#viewSeg button"), function (x) { x.classList.toggle("on", x.getAttribute("data-view") === name); });
+    var gd = $("plot3d"); if (gd.data && !silent) Plotly.relayout(gd, { "scene.camera": CAMS[name] });
+    if (!silent) persistUi();
+  }
+
+  function wireUi() {    Array.prototype.forEach.call(document.querySelectorAll(".tab"), function (b) {
+      b.addEventListener("click", function () { setTab(b.getAttribute("data-tab")); });
     });
     Array.prototype.forEach.call(document.querySelectorAll("#viewSeg button"), function (b) {
-      b.addEventListener("click", function () {
-        state.view = b.getAttribute("data-view"); state.spinning = false;
-        Array.prototype.forEach.call(document.querySelectorAll("#viewSeg button"), function (x) { x.classList.toggle("on", x === b); });
-        var gd = $("plot3d"); if (gd.data) Plotly.relayout(gd, { "scene.camera": CAMS[state.view] });
-      });
+      b.addEventListener("click", function () { setView(b.getAttribute("data-view")); });
     });
-    ["optMesh", "optRings", "optLabels", "optRays", "optCut", "optColor"].forEach(function (id) { $(id).addEventListener("change", render3d); });
-    $("optOpacity").addEventListener("input", debounce(function () { var gd = $("plot3d"); if (gd.data) Plotly.restyle(gd, { opacity: parseFloat($("optOpacity").value) }, [0]); }, 60));
+    ["optMesh", "optRings", "optLabels", "optRays", "optCut", "optColor"].forEach(function (id) { $(id).addEventListener("change", function () { render3d(); persistUi(); }); });
+    $("optOpacity").addEventListener("input", debounce(function () { var gd = $("plot3d"); if (gd.data) Plotly.restyle(gd, { opacity: parseFloat($("optOpacity").value) }, [0]); persistUi(); }, 60));
     $("pSlider").addEventListener("input", function () {
       state.pcut = parseFloat($("pSlider").value);
       $("pVal").textContent = fmt(state.pcut, 1) + " tf";

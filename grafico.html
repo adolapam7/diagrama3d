@@ -34,12 +34,23 @@
     .hidden-stuff { display: none; }
     .msg { position: absolute; left: 8px; bottom: 4px; margin: 0; font-size: 11px; background: rgba(255,255,255,.85); padding: 1px 4px; border-radius: 4px; }
     .demo-bar { margin: 0 8px; }
+    /* Dentro de Excel: los controles solo aparecen al pasar el cursor (no salen en el PDF) */
+    body.content-mode .g-top { position: absolute; top: 0; left: 0; right: 0; z-index: 20; background: rgba(255,255,255,0.94);
+      box-shadow: 0 1px 0 var(--line); opacity: 0; transition: opacity .15s ease; }
+    body.content-mode:hover .g-top, body.content-mode .g-top:focus-within { opacity: 1; }
+    body.content-mode .g-main { height: 100%; }
+    body.content-mode .opts { top: 66px; }
+    body.content-mode .msg:empty { display: none; }
+    body.content-mode .js-plotly-plot .plotly .modebar { opacity: 0; }
+    body.content-mode:hover .js-plotly-plot .plotly .modebar { opacity: 1; }
+    body { -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
   </style>
   <script>window.D3D_MODE = "content";</script>
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 </head>
 <body>
+  <div class="g-top">
   <div class="g-head">
     <div class="g-title">
       <h1 id="colName">—</h1>
@@ -70,6 +81,7 @@
     <span class="spacer"></span>
     <button class="ghost sm" id="spinBtn" title="Girar 360°">⟳</button>
     <button class="ghost sm" id="optBtn" title="Opciones">⚙</button>
+  </div>
   </div>
 
   <div class="g-main">
