@@ -280,7 +280,9 @@
       function lim(k, f) { return pts.reduce(function (m, p) { return f(m, p[k]); }, pts[0][k]); }
       var l = lim("x", Math.min), r = lim("x", Math.max), bt = lim("y", Math.min), tp = lim("y", Math.max);
       var spanX = Math.max(1e-6, r - l) * 1.12, spanY = Math.max(1e-6, tp - bt) * 1.12;
-      var B = { x: 58, y: 42, w: Math.max(20, this.w - 74), h: Math.max(20, this.h - 98) }; B.r = B.x + B.w; B.b = B.y + B.h;
+      // en el corte P–Mθ la derecha queda para la sección con su ángulo
+      var side = mode === 4 && this.section && this.w >= 300 ? clamp(this.w * .36, 110, 300) : 0;
+      var B = { x: 58, y: 42, w: Math.max(20, this.w - 74 - side), h: Math.max(20, this.h - 98) }; B.r = B.x + B.w; B.b = B.y + B.h;
       var sx = B.w / spanX, sy = B.h / spanY;
       if (mode === 1 && Math.max(spanX / spanY, spanY / spanX) <= 3) sx = sy = Math.min(sx, sy);
       sx *= this.zoom; sy *= this.zoom;
@@ -289,7 +291,7 @@
       this.place = function (p, x, y) { return screen(flat(p, x, y)); };
       var place = this.place;
       g.box(B.x, B.y, B.w, B.h, 0, "#FBFCFE", 1);
-      ticks(cx + (B.x - C.x) / sx, cx + (B.r - C.x) / sx, Math.max(3, Math.floor(B.w / 85))).forEach(function (x) {
+      ticks(cx + (B.x - C.x) / sx, cx + (B.r - C.x) / sx, Math.max(3, Math.floor(B.w / 65))).forEach(function (x) {
         var at = screen({ x: x, y: 0 }).x, t = brief(x); g.line({ x: at, y: B.y }, { x: at, y: B.b }, Math.abs(x) < 1e-9 ? AXIS : GRID, 1); g.text(t, at - width(t, 10) / 2, B.b + 4, 10, MUTED);
       });
       ticks(cy - (B.b - C.y) / sy, cy - (B.y - C.y) / sy, Math.max(3, Math.floor(B.h / 45))).forEach(function (y) {
@@ -297,7 +299,11 @@
       });
       var nx = (mode === 1 || mode === 2 ? "Mx" : mode === 3 ? "My" : "Mθ") + " (t·m)";
       g.text(nx, B.r - width(nx, 11, true), B.b + 17, 11, INK, true);
-      if (mode === 4) g.text("θ = " + number(Math.atan2(Math.abs(F.My), Math.abs(F.Mx)) * 180 / Math.PI, 1) + "° desde Mx" + (F.name ? " · " + F.name : ""), B.x, B.b + 17, 10.5, MUTED);
+      if (mode === 4) {
+        var where = "θ = " + number(Math.atan2(Math.abs(F.My), Math.abs(F.Mx)) * 180 / Math.PI, 1) + "° desde Mx" + (F.name ? " · " + F.name : "");
+        if (width(where, 10.5) > B.w - width(nx, 11, true) - 12) where = F.name || "";
+        g.text(where, B.x, B.b + 17, 10.5, MUTED);
+      }
       g.text(mode === 1 ? "My (t·m) · Pu = " + number(F.P, 3) + " t" : "P (t) · compresión hacia arriba", B.x, B.y - 16, 11, INK, true);
       var id = "c" + Math.random().toString(36).slice(2);
       g.out.push('<clipPath id="' + id + '"><rect x="' + B.x + '" y="' + B.y + '" width="' + B.w + '" height="' + B.h + '"/></clipPath><g clip-path="url(#' + id + ')">');
@@ -318,21 +324,23 @@
         g.box(x - 3, y - 1, wt + 6, 17, 3, PAPER, .9); g.text(tx, x, y, 11.5, out ? BEYOND : INK, true);
       }
       g.out.push("</g>");
-      if (mode === 4 && this.section) this.compass(g, B, F);
+      if (mode === 4 && this.section) this.compass(g, B, F, side);
     },
     // Sección vista en planta con la dirección θ del corte
-    compass: function (g, B, F) {
-      var q = this.section, R = clamp(B.h * .17, 20, 42); if (!(q.b > 0 && q.h > 0)) return;
-      var c = { x: B.r - R - 26, y: B.y + R + 16 }, k = 1.5 * R / Math.hypot(q.b, q.h), w = q.b * k, h = q.h * k, t = Math.atan2(Math.abs(F.My), Math.abs(F.Mx));
-      g.box(c.x - R - 14, B.y + 1, 2 * R + 38, 2 * R + 36, 4, PAPER, .88);
+    compass: function (g, B, F, side) {
+      var q = this.section; if (!(q.b > 0 && q.h > 0)) return;
+      var top = 34, low = this.h - 10, R = side ? Math.max(20, Math.min((side - 40) / 2, (low - top - 44) / 2)) : clamp(B.h * .17, 20, 42), big = R >= 44;
+      var c = side ? { x: B.r + (this.w - B.r) / 2 - 2, y: (top + low) / 2 - 2 } : { x: B.r - R - 26, y: B.y + R + 16 };
+      var k = (side ? 1.7 : 1.5) * R / Math.hypot(q.b, q.h), w = q.b * k, h = q.h * k, t = Math.atan2(Math.abs(F.My), Math.abs(F.Mx)), f1 = big ? 11 : 9, f2 = big ? 14 : 10.5;
+      if (!side) g.box(c.x - R - 14, B.y + 1, 2 * R + 38, 2 * R + 36, 4, PAPER, .88);
       g.box(c.x - w / 2, c.y - h / 2, w, h, 1.5, "#EEF2F7", 1, AXIS);
       (q.bars || []).forEach(function (v) { g.dot({ x: c.x + v.x * k, y: c.y - v.y * k }, Math.max(1.1, Math.sqrt(v.a / Math.PI) * k).toFixed(2), INK); });
       g.line({ x: c.x - R, y: c.y }, { x: c.x + R, y: c.y }, AXIS, .8); g.line({ x: c.x, y: c.y + R }, { x: c.x, y: c.y - R }, AXIS, .8);
       var e = { x: c.x + R * Math.cos(t), y: c.y - R * Math.sin(t) }, r = R * .5;
-      g.path("M" + n1(c.x + r) + " " + n1(c.y) + "A" + n1(r) + " " + n1(r) + " 0 0 0 " + n1(c.x + r * Math.cos(t)) + " " + n1(c.y - r * Math.sin(t)), null, 1, [BLUE, 1], 1.2);
-      g.line({ x: 2 * c.x - e.x, y: 2 * c.y - e.y }, e, BLUE, 2);
-      g.text("Mx", c.x + R + 3, c.y - 6, 9, MUTED); g.text("My", c.x - 6, c.y - R - 13, 9, MUTED);
-      var a = "θ = " + number(t * 180 / Math.PI, 1) + "°"; g.text(a, c.x - width(a, 10.5, true) / 2, c.y + R + 3, 10.5, BLUE, true);
+      g.path("M" + n1(c.x + r) + " " + n1(c.y) + "A" + n1(r) + " " + n1(r) + " 0 0 0 " + n1(c.x + r * Math.cos(t)) + " " + n1(c.y - r * Math.sin(t)), null, 1, [BLUE, 1], big ? 1.6 : 1.2);
+      g.line({ x: 2 * c.x - e.x, y: 2 * c.y - e.y }, e, BLUE, big ? 2.4 : 2);
+      g.text("Mx", c.x + R + 3, c.y - f1 * .7, f1, MUTED); g.text("My", c.x - width("My", f1) / 2, c.y - R - f1 - 5, f1, MUTED);
+      var a = "θ = " + number(t * 180 / Math.PI, 1) + "°"; g.text(a, c.x - width(a, f2, true) / 2, c.y + R + 4, f2, BLUE, true);
     },
     over: function () {
       var layer = this.el.querySelector && this.el.querySelector(".d-over"); if (!layer) return;
