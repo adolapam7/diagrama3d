@@ -84,7 +84,7 @@
     // la que manda va primero, como en DITRIES
     var list = m.combos.filter(function (c) { return isFinite(c.dc); }).sort(function (a, b) { return b.dc - a.dc; });
     var sel = selCombo();
-    g.all = $("optAll").checked;
+    g.all = $("optAll").checked; g.section = m;
     g.setData(m.S, list, list.indexOf(sel), m.name);
   }
 

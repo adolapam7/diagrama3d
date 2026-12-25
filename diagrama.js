@@ -318,6 +318,21 @@
         g.box(x - 3, y - 1, wt + 6, 17, 3, PAPER, .9); g.text(tx, x, y, 11.5, out ? BEYOND : INK, true);
       }
       g.out.push("</g>");
+      if (mode === 4 && this.section) this.compass(g, B, F);
+    },
+    // Sección vista en planta con la dirección θ del corte
+    compass: function (g, B, F) {
+      var q = this.section, R = clamp(B.h * .17, 20, 42); if (!(q.b > 0 && q.h > 0)) return;
+      var c = { x: B.r - R - 26, y: B.y + R + 16 }, k = 1.5 * R / Math.hypot(q.b, q.h), w = q.b * k, h = q.h * k, t = Math.atan2(Math.abs(F.My), Math.abs(F.Mx));
+      g.box(c.x - R - 14, B.y + 1, 2 * R + 38, 2 * R + 36, 4, PAPER, .88);
+      g.box(c.x - w / 2, c.y - h / 2, w, h, 1.5, "#EEF2F7", 1, AXIS);
+      (q.bars || []).forEach(function (v) { g.dot({ x: c.x + v.x * k, y: c.y - v.y * k }, Math.max(1.1, Math.sqrt(v.a / Math.PI) * k).toFixed(2), INK); });
+      g.line({ x: c.x - R, y: c.y }, { x: c.x + R, y: c.y }, AXIS, .8); g.line({ x: c.x, y: c.y + R }, { x: c.x, y: c.y - R }, AXIS, .8);
+      var e = { x: c.x + R * Math.cos(t), y: c.y - R * Math.sin(t) }, r = R * .5;
+      g.path("M" + n1(c.x + r) + " " + n1(c.y) + "A" + n1(r) + " " + n1(r) + " 0 0 0 " + n1(c.x + r * Math.cos(t)) + " " + n1(c.y - r * Math.sin(t)), null, 1, [BLUE, 1], 1.2);
+      g.line({ x: 2 * c.x - e.x, y: 2 * c.y - e.y }, e, BLUE, 2);
+      g.text("Mx", c.x + R + 3, c.y - 6, 9, MUTED); g.text("My", c.x - 6, c.y - R - 13, 9, MUTED);
+      var a = "θ = " + number(t * 180 / Math.PI, 1) + "°"; g.text(a, c.x - width(a, 10.5, true) / 2, c.y + R + 3, 10.5, BLUE, true);
     },
     over: function () {
       var layer = this.el.querySelector && this.el.querySelector(".d-over"); if (!layer) return;
