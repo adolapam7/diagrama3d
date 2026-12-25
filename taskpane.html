@@ -7,7 +7,6 @@
   <title>Diagrama 3D P–Mx–My</title>
   <link rel="stylesheet" href="taskpane.css">
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
-  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 </head>
 <body>
   <header class="top">
@@ -37,61 +36,27 @@
   </header>
 
   <nav class="tabs" role="tablist">
-    <button class="tab active" data-tab="t3d" role="tab">Superficie 3D</button>
-    <button class="tab" data-tab="tpm" role="tab">P–M</button>
-    <button class="tab" data-tab="tmm" role="tab">Mx–My</button>
+    <button class="tab active" data-tab="t3d" role="tab">3D</button>
+    <button class="tab" data-tab="tpm" role="tab">P–Mθ</button>
+    <button class="tab" data-tab="tmm" role="tab">Mx–My a Pu</button>
+    <button class="tab" data-tab="tpx" role="tab">P–Mx</button>
+    <button class="tab" data-tab="tpy" role="tab">P–My</button>
   </nav>
 
   <main>
-    <section id="t3d" class="pane active">
-      <div class="toolbar">
-        <div class="seg" id="viewSeg">
-          <button data-view="iso" class="on">Iso</button>
-          <button data-view="px">P–Mx</button>
-          <button data-view="py">P–My</button>
-          <button data-view="top">Planta</button>
-        </div>
-        <button class="ghost" id="spinBtn" title="Girar 360°">⟳ Girar</button>
-      </div>
-      <div id="plot3d" class="plot"></div>
-      <div class="controls">
-        <label class="chk"><input type="checkbox" id="optMesh" checked> Malla</label>
-        <label class="chk"><input type="checkbox" id="optRings" checked> Anillos P</label>
-        <label class="chk"><input type="checkbox" id="optLabels" checked> Etiquetas</label>
-        <label class="chk"><input type="checkbox" id="optRays"> Rayos de todas</label>
-        <label class="chk"><input type="checkbox" id="optCut" checked> Corte en P</label>
-        <label class="rng">Color
-          <select id="optColor">
-            <option value="p">Por P</option>
-            <option value="mono">Sólido</option>
-            <option value="m">Por momento</option>
-          </select>
-        </label>
-        <label class="rng">Opacidad <input type="range" id="optOpacity" min="0.15" max="1" step="0.05" value="0.55"></label>
-      </div>
-    </section>
-
-    <section id="tpm" class="pane">
-      <div class="toolbar"><span class="hint" id="pmHint">Curva P–M en la dirección del momento de la combinación seleccionada</span></div>
-      <div id="plotpm" class="plot"></div>
-    </section>
-
-    <section id="tmm" class="pane">
-      <div class="toolbar"><span class="hint">Contorno Mx–My a P constante</span></div>
-      <div id="plotmm" class="plot"></div>
-    </section>
-
-    <div class="pcut">
-      <label for="pSlider">P de corte <b id="pVal">—</b></label>
-      <input type="range" id="pSlider" min="0" max="1" step="0.001" value="0.5">
-    </div>
+    <section id="t3d" class="pane active"><div id="plot_t3d" class="plot"></div></section>
+    <section id="tpm" class="pane"><div id="plot_tpm" class="plot"></div></section>
+    <section id="tmm" class="pane"><div id="plot_tmm" class="plot"></div></section>
+    <section id="tpx" class="pane"><div id="plot_tpx" class="plot"></div></section>
+    <section id="tpy" class="pane"><div id="plot_tpy" class="plot"></div></section>
+    <label class="chk"><input type="checkbox" id="optAll" checked> Todas las combinaciones</label>
 
     <div class="table-wrap">
       <table id="combTable">
         <thead><tr><th>Combinación</th><th>Pu</th><th>Mx</th><th>My</th><th>D/C</th></tr></thead>
         <tbody></tbody>
       </table>
-      <div class="foot-note">Pu en tf · momentos de diseño en tf·m (incluyen excentricidad mínima) · clic en una fila para seleccionarla</div>
+      <div class="foot-note">Pu en tf · momentos de diseño en tf·m como se capturaron · el D/C se mide a Pu constante e incluye la excentricidad mínima · clic en una fila para seleccionarla</div>
     </div>
 
     <div class="actions">
@@ -103,6 +68,7 @@
   </main>
 
   <script src="demo-data.js" charset="utf-8"></script>
-  <script src="taskpane.js" charset="utf-8"></script>
+  <script src="diagrama.js?v=20261225" charset="utf-8"></script>
+  <script src="taskpane.js?v=20261225" charset="utf-8"></script>
 </body>
 </html>
